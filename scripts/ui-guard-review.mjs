@@ -10,6 +10,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 // `ui-guard review . | head` closes the pipe as soon as it has what it wanted,
 // and Node turns the next write into an unhandled EPIPE — a stack trace that
@@ -1022,7 +1023,7 @@ if (baselinePath !== null) {
   findings.push(...kept)
 }
 
-if (writeBaselinePath !== null) {
+if (writeBaselinePath !== null && !incomplete) {
   const entries = findings.map(baselineKey).sort()
   try {
     fs.writeFileSync(writeBaselinePath, `${JSON.stringify({ version: 1, entries }, null, 2)}\n`)
@@ -1030,8 +1031,12 @@ if (writeBaselinePath !== null) {
     process.stderr.write(`ui-guard review: cannot write baseline ${writeBaselinePath}: ${error.message}\n`)
     process.exit(2)
   }
-  process.stdout.write(`ui-guard review: wrote baseline ${writeBaselinePath} (${entries.length} finding(s))\n`)
-  process.exit(0)
+  const confirmation = `ui-guard review: wrote baseline ${writeBaselinePath} (${entries.length} finding(s))\n`
+  if (format === 'text') {
+    process.stdout.write(confirmation)
+    process.exit(0)
+  }
+  process.stderr.write(confirmation)
 }
 
 const bySeverity = Object.fromEntries(['P0', 'P1', 'P2'].map((severity) => [severity, findings.filter((item) => item.severity === severity).length]))
@@ -1061,7 +1066,7 @@ const packageVersion = (() => {
   }
 })()
 
-const toPosixUri = (file) => displayPath(file).split(path.sep).join('/').replace(/^\.\//, '')
+const toPosixPath = (file) => displayPath(file).split(path.sep).join('/').replace(/^\.\//, '')
 const escapeGhProp = (value) => String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A').replace(/:/g, '%3A').replace(/,/g, '%2C')
 const escapeGhData = (value) => String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
 
@@ -1077,9 +1082,11 @@ function buildSarif() {
     properties: { severity: severityByRule[rule] }
   }))
   const results = findings.map((item) => {
-    const physicalLocation = {
-      artifactLocation: { uri: toPosixUri(item.file), uriBaseId: '%SRCROOT%' }
-    }
+    const file = displayPath(item.file)
+    const artifactLocation = path.isAbsolute(file)
+      ? { uri: pathToFileURL(file).href }
+      : { uri: file.split(path.sep).map(encodeURIComponent).join('/'), uriBaseId: '%SRCROOT%' }
+    const physicalLocation = { artifactLocation }
     if (Number.isInteger(item.line) && item.line >= 1) {
       physicalLocation.region = { startLine: item.line }
     }
@@ -1096,7 +1103,7 @@ function buildSarif() {
     .filter((item) => item.reason !== 'maxFileBytes' && item.reason !== 'symlink')
     .map((item) => ({
       level: 'error',
-      message: { text: `Failed to read ${toPosixUri(item.file)} (${item.reason})` }
+      message: { text: `Failed to read ${toPosixPath(item.file)} (${item.reason})` }
     }))
   return {
     $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
@@ -1126,7 +1133,7 @@ if (format === 'json') {
 } else if (format === 'github') {
   for (const item of findings) {
     const level = item.severity === 'P2' ? 'warning' : 'error'
-    const props = [`file=${escapeGhProp(toPosixUri(item.file))}`]
+    const props = [`file=${escapeGhProp(toPosixPath(item.file))}`]
     if (Number.isInteger(item.line) && item.line >= 1) props.push(`line=${item.line}`)
     props.push(`title=${escapeGhProp(`${item.rule} (${item.severity})`)}`)
     const body = item.remediation ? `${item.message} → ${item.remediation}` : item.message
@@ -1172,4 +1179,4 @@ if (format === 'json') {
 }
 
 // Exit code has exactly one source of truth: 2 wins over 1, 1 wins over 0.
-process.exitCode = incomplete ? 2 : findings.length === 0 ? 0 : 1
+process.exitCode = incomplete ? 2 : (writeBaselinePath !== null || findings.length === 0) ? 0 : 1
