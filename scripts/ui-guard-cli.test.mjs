@@ -178,9 +178,19 @@ assert.match(badGate.stderr, /treatAsProduction` must be an array of strings/)
 
 // The narrow viewport budget is the binding one; a flat number keeps the old behaviour.
 write3(gate, '.ui-guard.json', JSON.stringify({ rules: { 'QS-COPY-003': { maxLength: { mobile: 20, desktop: 400 } } } }))
-write3(gate, 'src/Long.tsx', '<p>把本周未回复的十二条询价抄进跟进表</p>\n')
+const atBudget = '字'.repeat(20)
+const overBudget = atBudget + '字'
+write3(gate, 'src/Long.tsx', [
+  `<p className="intro">${atBudget}</p>`,
+  `<p>${overBudget}</p>`,
+  '<p>',
+  overBudget,
+  '</p>'
+].join('\n'))
 const narrow = spawnSync(process.execPath, [script, path.join(gate, 'src'), '--json'], { encoding: 'utf8', cwd: os.tmpdir() })
 assert.equal(narrow.status, 1, narrow.stdout + narrow.stderr)
+const lengthFindings = JSON.parse(narrow.stdout).findings.filter(item => item.rule === 'QS-COPY-003')
+assert.deepEqual(lengthFindings.map(item => item.line), [2, 3])
 assert.match(narrow.stdout, /窄屏 20，宽屏 400/)
 write3(gate, '.ui-guard.json', JSON.stringify({ rules: { 'QS-COPY-003': { maxLength: 400 } } }))
 const wide = spawnSync(process.execPath, [script, path.join(gate, 'src'), '--json'], { encoding: 'utf8', cwd: os.tmpdir() })

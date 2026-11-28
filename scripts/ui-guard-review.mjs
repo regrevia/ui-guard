@@ -635,7 +635,6 @@ function inspect(file) {
   }
   lines.forEach((source, index) => {
     const line = index + 1
-    const trimmed = source.trim()
 
     if (/\S\s*[·•⋅∙]\s*\S/.test(source)) { // ui-guard: ignore QS-COPY-001 — detector source
       add(file, line, 'QS-COPY-001', '行内装饰性分隔符会把不同字段收缩成一段不可扫描文本，请拆成独立元素。', source)
@@ -779,9 +778,6 @@ function inspect(file) {
       add(file, line, 'QS-PROTOTYPE-001', '生产源文件中出现演示数据命名或硬编码占位文本。请通过明确的 adapter 和生产数据类型接入，或将其移到 prototype、test 或 fixture 目录。', source)
     }
 
-    if (copyWeight(trimmed) > maxCopyLength && /<(?:p|button|label|h[1-6])\b/i.test(source)) {
-      add(file, line, 'QS-COPY-003', `可见 UI 文案过长${budgetNote}，可能把解释性文本塞进了当前层级。请考虑摘要、详情或错误恢复区域。`, source)
-    }
   })
 
   for (const match of text.matchAll(/<(p|button|label|h[1-6])\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
