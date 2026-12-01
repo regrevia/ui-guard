@@ -148,7 +148,7 @@ const remediationByRule = {
   'QS-COPY-009': '改写成能对同事直接说出的句子：谁、做什么、结果是什么。',
   'QS-COPY-010': '把被压缩掉的宾语写出来：谁把什么东西变成什么，例如「抄一份链接标题」。',
   'QS-COPY-011': '拆成独立短句或只保留具体事实，删掉破折号拼接的卖点从句与机械三连修饰词。',
-  'QS-COPY-012': '删除无来源的夸大指标与社会证明；确有真实统计时在审阅记录注明数据源、口径与统计时间，并在同行加 ui-guard: metric-sourced。',
+  'QS-COPY-012': '在评审记录注明统计来源、口径与时间，交付承诺的权利范围与条款，或身份背书的可核对标准。缺少依据时删除自评或列出具体交付物。',
   'QS-COPY-013': '报错请写明具体失败的对象、原因与恢复动作；加载态请写明当前系统阶段，删掉敷衍或拟人化废话。',
   'QS-COMPOSITION-001': '减少同屏标题、卡片、胶囊与分隔线，用布局建立层级。',
   'QS-MOTION-001': '提供 prefers-reduced-motion: reduce 降级，或加 ui-guard: motion-adapted。',
@@ -544,6 +544,18 @@ function inspect(file) {
   const stateEcho = /^(?:已|未|正在)?(?:开启|关闭|启用|禁用|加载中|进行中|处理中|就绪|完成|成功|失败|已保存|已同步|已连接|已断开)(?:状态|中)?$/
   const lineOf = (index) => text.slice(0, index).split('\n').length
   if (isProductionSource(file)) {
+    // Restrict pairing to literal adjacent siblings so separate cards cannot match.
+    const headingAndParagraph = /(<(h[1-6])\b[^>]*>([^<>{}]+)<\/\2>\s*)<p\b[^>]*>([^<>{}]+)<\/p>/gi
+    const directContact = /直接(?:与|跟|联系|对接)(?:开发者|开发人员|维护者)(?:沟通|交流|对接)?/
+    const intermediaryDenial = /^(?:没有|无需|无|不经|不经过)(?:销售|中介|中间)(?:环节|转接|转达)?$|^不(?:转述|转达|转交)(?:需求|问题)$/
+    for (const match of text.matchAll(headingAndParagraph)) {
+      const heading = match[3].trim()
+      const description = match[4].trim()
+      const clauses = description.split(/[，,。；;！!]+/).map(part => part.trim()).filter(Boolean)
+      if (directContact.test(heading) && clauses.length && clauses.every(clause => intermediaryDenial.test(clause))) {
+        add(file, lineOf(match.index + match[1].length), 'QS-COPY-004', '副句可能重复标题的联系卖点。删掉副句后，读者会少知道哪个对象、渠道、条件、动作或后果？没有新增信息时建议删除。', `${heading} / ${description}`)
+      }
+    }
     for (const match of text.matchAll(/<(button|a)\b([^>]*)>([\s\S]*?)<\/\1>/gi)) {
       const whole = match[0]
       const label = match[3].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
@@ -567,8 +579,11 @@ function inspect(file) {
   const emDashStitch = /[\u4e00-\u9fffA-Za-z]\s*——\s*[\u4e00-\u9fffA-Za-z]|[\u4e00-\u9fff]\s*—\s*[\u4e00-\u9fff]|(?:[A-Za-z]+\s+){2,}[A-Za-z]+\s*—\s*[A-Za-z]+(?:\s+[A-Za-z]+){2,}/
   const pufferyTriad = /(?:(?:高效|安全|稳定|简洁|优雅|强大|快速|灵活|智能|可靠|精准|极速|流畅|专业|易用|便捷)[、，,\s]+){2}(?:高效|安全|稳定|简洁|优雅|强大|快速|灵活|智能|可靠|精准|极速|流畅|专业|易用|便捷)|\b(?:fast|simple|reliable|secure|scalable|powerful|intuitive|elegant|modern|seamless),\s*(?:fast|simple|reliable|secure|scalable|powerful|intuitive|elegant|modern|seamless),?\s+and\s+(?:fast|simple|reliable|secure|scalable|powerful|intuitive|elegant|modern|seamless)\b/i
   const aiRhythmPattern = new RegExp(`${emDashStitch.source}|${pufferyTriad.source}`, 'i')
-  const unverifiedClaimMessage = '发现疑似无来源的社会证明或夸大指标。请删除虚构数字，或只保留可核对的真实统计口径（确有出处时加 ui-guard: metric-sourced）。'
-  const unverifiedClaimCopy = /(?:(?:已被|超过|服务)\s*[\d,.]+\s*(?:万|千|百万)?\+?\s*(?:家|个)?\s*(?:团队|企业|用户|开发者|客户)(?:信赖|选择|使用)|(?:效率|产能|转化|速度|性能)(?:提升|提高|加快)了?\s*(?:\d{2,4}%|\d+\s*倍)|99\.\d+%\s*(?:满意度|好评|可用|准确)|trusted by\s+[\d,.]+[kKmM]?\+?\s*(?:teams|companies|users|developers|customers)|\b(?:\d+x\s+(?:faster|productivity|efficiency|more)|(?:boost|increase|improve)\w*\s+\w+\s+by\s+\d{2,4}%|99\.\d+%\s*(?:satisfaction|uptime|accuracy))\b)/i
+  const unverifiedClaimMessage = '请核对此句的依据：统计需有来源和口径，交付承诺需有交付物与权利范围，身份背书需有可查标准。'
+  const metricClaim = /(?:(?:已被|超过|服务)\s*[\d,.]+\s*(?:万|千|百万)?\+?\s*(?:家|个)?\s*(?:团队|企业|用户|开发者|客户)(?:信赖|选择|使用)|(?:效率|产能|转化|速度|性能)(?:提升|提高|加快)了?\s*(?:\d{2,4}%|\d+\s*倍)|99\.\d+%\s*(?:满意度|好评|可用|准确)|trusted by\s+[\d,.]+[kKmM]?\+?\s*(?:teams|companies|users|developers|customers)|\b(?:\d+x\s+(?:faster|productivity|efficiency|more)|(?:boost|increase|improve)\w*\s+\w+\s+by\s+\d{2,4}%|99\.\d+%\s*(?:satisfaction|uptime|accuracy))\b)/i
+  const absoluteDelivery = /(?:100\s*[%％]|百分之百)\s*(?:源代码|源码|知识产权|产权|版权)(?:\s*[、与和及]\s*(?:源代码|源码|知识产权|产权|版权))*\s*(?:交付|移交|转让)|(?:100\s*[%％]|百分之百)\s*(?:交付|移交|转让)\s*(?:源代码|源码|知识产权|产权|版权)/
+  const authorityClaim = /(?:一线|顶级|顶尖|头部)\s*(?:开源)?(?:作者|开发者|维护者|专家)\s*(?:的)?(?:标准|水准|级别|背书)/
+  const unverifiedClaimCopy = new RegExp([metricClaim, absoluteDelivery, authorityClaim].map(pattern => pattern.source).join('|'), 'i')
   const metricSourcedMarker = /(?:ui-guard|quiet-systems):\s*metric-sourced/i
   const accentReviewedMarker = /(?:ui-guard|quiet-systems):\s*accent-reviewed/i
   const knownAbbreviations = new Set(['API', 'URL', 'URI', 'ID', 'UI', 'UX', 'JSON', 'HTML', 'CSS', 'HTTP', 'HTTPS', 'PDF', 'CSV', 'PNG', 'JPEG', 'SVG', 'OK', 'CPU', 'RAM', 'GPU', 'USB', 'OS', 'SQL', 'DNS', 'SDK', 'CLI', 'TLS', 'SSH', 'IP', 'MFA', 'OTP', 'AI', 'ML', 'GPS', 'FAQ', 'UUID', 'RSS', 'IDE', 'REST', 'YAML', 'UTF'])

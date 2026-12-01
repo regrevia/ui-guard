@@ -433,6 +433,19 @@ fs.writeFileSync(path.join(antiPatternsDir, 'src', 'AntiCopy.tsx'), [
   '<p>\n  99.95% 可用\n  {/* ui-guard: metric-sourced */}\n</p>',
   'const title = "https://example.com 极速同步——更快"// 注释'
 ].join('\n'))
+fs.writeFileSync(path.join(antiPatternsDir, 'src', 'Service.html'), [
+  '<h2>100% 源码与产权交付</h2>',
+  '<p>一线开源作者标准</p>',
+  '<p>上传进度 100%</p>',
+  '<p>交付 Git 仓库和部署手册</p>',
+  '<h2>直接与开发者沟通</h2>',
+  '<p>没有销售环节，不转述需求。</p>',
+  '<h2>删除项目</h2><p>删除后无法恢复</p>',
+  '<h2>直接联系维护者</h2><p>通过仓库 Issues 提交问题</p>',
+  '<article><h2>直接与开发者沟通</h2></article>',
+  '<article><p>没有销售环节，不转述需求。</p></article>',
+  '<h2>直接与开发者沟通</h2><p>没有销售环节，通过邮件提交需求。</p>'
+].join('\n'))
 fs.writeFileSync(path.join(antiPatternsDir, 'src', 'AntiVisual.tsx'), [
   '<h1 className="bg-linear-45 from-purple-500 to-indigo-600 bg-clip-text text-transparent">标题</h1>',
   '<div className="bg-radial border-l-6 rounded-xl p-4">提示</div>',
@@ -457,6 +470,10 @@ const apRun = spawnSync(process.execPath, [script, '--json', antiPatternsDir], {
 assert.equal(apRun.status, 1)
 const apReport = JSON.parse(apRun.stdout)
 const byFileRule = (name, rule) => apReport.findings.filter((item) => item.file.endsWith(name) && item.rule === rule)
+assert.deepEqual(byFileRule('Service.html', 'QS-COPY-012').map(item => item.line), [1, 2])
+const pairedCopy = byFileRule('Service.html', 'QS-COPY-004')
+assert.deepEqual(pairedCopy.map(item => item.line), [6])
+assert.match(pairedCopy[0].evidence, /直接与开发者沟通.*没有销售环节/)
 assert.equal(byFileRule('AntiCopy.tsx', 'QS-COPY-004').length, 3)
 assert.equal(byFileRule('AntiCopy.tsx', 'QS-COPY-009').length, 2)
 assert.equal(byFileRule('AntiCopy.tsx', 'QS-COPY-011').length, 3)
