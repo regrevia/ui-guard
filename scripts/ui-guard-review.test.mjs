@@ -444,7 +444,28 @@ fs.writeFileSync(path.join(antiPatternsDir, 'src', 'Service.html'), [
   '<h2>直接联系维护者</h2><p>通过仓库 Issues 提交问题</p>',
   '<article><h2>直接与开发者沟通</h2></article>',
   '<article><p>没有销售环节，不转述需求。</p></article>',
-  '<h2>直接与开发者沟通</h2><p>没有销售环节，通过邮件提交需求。</p>'
+  '<h2>直接与开发者沟通</h2><p>没有销售环节，通过邮件提交需求。</p>',
+  '<p>后端还没接，这里先用假数据</p>',
+  '<button>还没传账单，点击这里上传</button>',
+  '<p>示例数据，仅显示最近 7 天</p><button>上传账单</button>',
+  '<p>接口尚未接通，请联系管理员</p>',
+  '<button>上传账单并覆盖现有记录</button>',
+  '<p>{/* 后端还没接，这里先用假数据 */}最近账单</p>'
+].join('\n'))
+fs.writeFileSync(path.join(antiPatternsDir, 'src', 'VisibleCopy.tsx'), [
+  '<small>删除后无法恢复</small>',
+  '<p>删除后无法恢复</p>',
+  'const description = getDescription(record)',
+  '<p>{/* 首页宣传语：无缝协作 */}账单</p>',
+  '<p>{/* 跨行宣传语',
+  '无缝协作 */}账单</p>',
+  '<p>无缝协作</p>',
+  '<p>请放心，数据会妥善处理。</p>',
+  '<h2>直接与开发者沟通</h2><p><span>没有销售环节，不转述需求。</span></p>',
+  '<h2>最近账单</h2><p>在这里查看最近的账单。</p>',
+  '<h2>最近账单</h2><p>在这里查看最近的账单，最多保留三个月。</p>',
+  '<small className="caption">仅支持 CSV，单个文件不超过 10 MB</small>',
+  '<h2>最近账单</h2></section><section><p>在这里查看最近的账单。</p>'
 ].join('\n'))
 fs.writeFileSync(path.join(antiPatternsDir, 'src', 'AntiVisual.tsx'), [
   '<h1 className="bg-linear-45 from-purple-500 to-indigo-600 bg-clip-text text-transparent">标题</h1>',
@@ -470,10 +491,13 @@ const apRun = spawnSync(process.execPath, [script, '--json', antiPatternsDir], {
 assert.equal(apRun.status, 1)
 const apReport = JSON.parse(apRun.stdout)
 const byFileRule = (name, rule) => apReport.findings.filter((item) => item.file.endsWith(name) && item.rule === rule)
+assert.deepEqual(byFileRule('VisibleCopy.tsx', 'QS-SLOP-003').map(item => item.line), [7])
+assert.deepEqual(byFileRule('VisibleCopy.tsx', 'QS-COPY-004').map(item => item.line), [8, 9, 10])
+assert.deepEqual(byFileRule('VisibleCopy.tsx', 'QS-HIERARCHY-001'), [])
 assert.deepEqual(byFileRule('Service.html', 'QS-COPY-012').map(item => item.line), [1, 2])
 const pairedCopy = byFileRule('Service.html', 'QS-COPY-004')
-assert.deepEqual(pairedCopy.map(item => item.line), [6])
-assert.match(pairedCopy[0].evidence, /直接与开发者沟通.*没有销售环节/)
+assert.deepEqual(pairedCopy.map(item => item.line).sort((a, b) => a - b), [6, 12, 13])
+assert.match(pairedCopy.find(item => item.line === 6).evidence, /直接与开发者沟通.*没有销售环节/)
 assert.equal(byFileRule('AntiCopy.tsx', 'QS-COPY-004').length, 3)
 assert.equal(byFileRule('AntiCopy.tsx', 'QS-COPY-009').length, 2)
 assert.equal(byFileRule('AntiCopy.tsx', 'QS-COPY-011').length, 3)
