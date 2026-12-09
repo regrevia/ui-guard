@@ -1,6 +1,6 @@
 ## Review deliverable
 
-A UI review should return:
+For a focused review, start from the component, its task and existing product contract rather than the full deliverable below. Report `file:line`, impact, and a repair first. A full hierarchical review should return:
 
 1. The primary task, object, and audience
 2. The information hierarchy and visible versus deferred content
@@ -11,20 +11,20 @@ A UI review should return:
 7. Deletions, merges, or moves to detail with reasons
 8. Unverified items and the evidence still needed
 
-Before implementation, validate the input contract with `node "$SKILL_HOME/scripts/validate-design-brief.mjs" design-brief.json`. The brief prevents context dumping by requiring a reason for each loaded reference, names generated or supplied material that remains untrusted, blocks focused repairs without reusable evidence, and permits exploratory work before a direction is selected.
+Before implementation of a new flow or high-fidelity redesign, validate the input contract with `node "$SKILL_HOME/scripts/validate-design-brief.mjs" design-brief.json`. The brief prevents context dumping by requiring a reason for each loaded reference, names generated or supplied material that remains untrusted, blocks focused redesigns without reusable evidence, and permits exploratory work before a direction is selected. Small existing-component fixes and review-only checks do not need a synthetic brief: cite the existing code and tests that supply their contract.
 
 For handoff, validate the interaction contract with `node "$SKILL_HOME/scripts/validate-interaction-inventory.mjs" interaction-inventory.json`. The delivery gate also checks that the narrow and wide screenshot files contain readable PNG or JPEG dimensions matching 390 and 1440 CSS pixels.
 
 ## Static review rules
 
-The companion `scripts/ui-guard-review.mjs` reports common source-level issues:
+The companion `scripts/ui-guard-review.mjs` reports common source-level issues. A finding is a candidate for review, not proof of a defect: P2 and `QS-HIERARCHY-001` in particular need their task context before deleting anything. It reads Web source and literal SwiftUI `Text` copy; native rendering, selection, contrast and interaction must be verified on the real platform.
 
 - `QS-COPY-001` and `QS-COPY-002` detect inline decorative separators
 - `QS-VISUAL-001` and `QS-VISUAL-002` detect bypasses around visual tokens
 - `QS-COMPONENT-001` flags visible native input, textarea, select, meter, progress, and automatic native-appearance controls without an explicit visual adaptation marker
 - `QS-ICON-001` flags suspicious fixed `width` or `height` attributes on icon-like HTML, JSX, SVG, or component source. It does not evaluate CSS classes or runtime size tokens.
 - `QS-ICON-002` flags common compact actions that remain text-only without an icon or accessible naming evidence. Review each candidate instead of converting unfamiliar, destructive, or consequential actions mechanically.
-- `QS-HIERARCHY-001` checks literal text in small labels, lower-level headings and elements with subtitle or helper classes. Common irreversible consequences and concrete limits are exempt. Delete them when they repeat the task. Keep them only when they change orientation, state, consequence, or the next decision.
+- `QS-HIERARCHY-001` is a P2 deletion-test candidate for literal text in elements with subtitle, helper, caption, description or modal-description classes. It no longer warns merely because a `<h4–h6>` or `<small>` element exists: semantic headings, file limits, permission notes and recovery paths are not filler by themselves. Keep useful decision or recovery details after reviewing them. Exact heading/paragraph echoes and direct-contact denials are detected separately under this same P2 rule.
 - `QS-COPY-004` flags defensive, polite, throat-clearing, hedging, or performative-empathy copy such as “请注意”, “仅供参考”, “为了更好地”, “值得注意的是”, “懂你所想”, “我们很抱歉”, “oops”, and “please note”. Delete it unless the line states a concrete condition, limitation, result, or recovery action that changes the current decision.
 - `QS-COPY-004` also flags an adjacent heading and description that repeat the same object, including simple Chinese “view” restatements and direct-contact headings followed by denials of intermediaries. Inline emphasis and spans can wrap the text. Review the pair and retain any new channel, condition, action, or consequence. Dynamic layouts and other paraphrases need manual review.
 - `QS-COPY-004` flags visible implementation notes about a disconnected backend using mock data, and literal buttons that narrate an empty state before telling the reader to click to upload or import. Preserve data provenance, constraints, and consequences when rewriting.
@@ -39,8 +39,9 @@ The companion `scripts/ui-guard-review.mjs` reports common source-level issues:
 - `QS-COPY-012` also flags absolute source-code or rights delivery claims and endorsements based on author rank. Check the promised deliverables, rights and terms, or the cited standard. Remove unsupported self-assessments.
 - `QS-COPY-012` flags unverified social proof and inflated vanity metrics such as “已被 50,000+ 团队信赖”, “已被 5 万+ 团队信赖”, “效率提升了 300%”, “99.9% 满意度”, “trusted by 10,000+ teams”, or “3x faster”. Remove invented figures, or cite the real data source, scope, and date in the review record and mark the line or multiline block with `ui-guard: metric-sourced`. See [Copy constraints](copy-constraints.md).
 - `QS-COPY-013` flags lazy fallback errors (“出了点问题”, “出错了，请稍后再试”, “系统开小差”, “something went wrong”, “hit a snag”, or “please try again later” without a concrete failure verb) and performative AI loading copy (“正在深度思考”, “AI 正在思考”, “正在施展魔法”, “thinking deeply”, “brewing magic”, “hang tight”). State the affected object, cause, and recovery action for errors, and the real system stage for loading. See [Copy constraints](copy-constraints.md).
+- `QS-COPY-014` is a P2 review candidate for requirement parroting, not a global ban on “default” or helper text. It flags literal release/availability prose such as “首版官方支持…” and “可随时在…中切换” in visible copy, locale JSON or SwiftUI `Text`; a literal `Secondary` / `次要` badge within the contents of one explicit option row; and a literal `Default` badge alongside selection evidence in that same row. Current selection is not automatically the persisted default: confirm the semantics before deleting a label. A decorative dot beside readable state is also a candidate: keep the text and remove or `aria-hidden` the decorative dot, never discard the readable status in favor of color. A shallow tag stack retains nested rows and reports their actual source line; ordinary `<ul>`/`<section>` wrappers and `<li>` elements without option or selection evidence do not qualify. Swift covers a literal default label with an adjacent `.tag(...)`, or a `Secondary` label within bounded literal selection syntax, but a common `Text("Secondary")` elsewhere and unrelated picker syntax elsewhere in the file are not evidence. Dynamic values, compound names such as `Secondary DNS`, multi-line dynamic tags, native rendered selection and contrast need manual review; `.swift` source never proves rendered behavior.
 - `scripts/validate-interaction-inventory.mjs` blocks an interaction handoff when the object, result, recovery path, action role, control grammar, or accessible name is missing.
-- `QS-COMPOSITION-001` reports per-file counts for headings, surfaces, pills, dividers, text actions, and icon-only actions (including Tailwind pill and `divide-x/y` cues while skipping equal-dimension circular avatars such as `w-8 h-8`, `w-[32px] h-[32px]`, `size-8.5`, or `size-[32px]`). It flags more than one heading, more than four card-like surfaces, more than three pills, more than three dividers, or more than two text actions in a production source file. Treat the result as a budget review, then record the reason for every retained exception.
+- `QS-COMPOSITION-001` reports per-file counts for headings, surfaces, pills, dividers, text actions, and icon-only actions (including Tailwind pill and `divide-x/y` cues while skipping equal-dimension circular avatars such as `w-8 h-8`, `w-[32px] h-[32px]`, `size-8.5`, or `size-[32px]`). It flags more than one heading, more than four card-like surfaces, more than three pills, more than three dividers, or more than two text actions in a production source file. A file can legitimately contain several screens or headed subregions, so this is only an initial prompt: prefer measuring the actual route or named component before changing its structure. Treat the result as a budget review, then record the reason for every retained exception.
 - `scripts/measure-composition.mjs` measures the rendered route at 390 and 1440 CSS pixels using both class cues and computed-style heuristics (sharing pure color/shadow/contrast/geometry/CJK-typography helpers from `scripts/composition-helpers.mjs`, supporting CSS Color Level 4 values such as `oklch()`), and emits an advisory `antiPatterns` audit (nested full-border/shadow cards, skipped heading levels, sub-12px text, Porter-Duff alpha/opacity-composited WCAG contrast failures plus `contrastUnknownCount` for `background-image` or ambiguous root color schemes, corner-adjacent non-concentric nested radii when `padding < radius`, tight multi-line CJK paragraph line-height `< 1.45` per W3C clreq guidance, cramped `<= 12px` bold CJK blocks, non-tabular numeric table/grid columns, and horizontal overflow against `clientWidth`). Use it with a running app to replace source heuristics with visible DOM counts and body text, then record its JSON output and any selector exceptions in the review evidence.
 - `QS-SLOP-001` and `QS-SLOP-002` flag common decorative AI treatment across CSS and Tailwind v3/v4 (glass, gradients including `bg-linear-*`/`bg-radial`/`bg-conic`, gradient text `bg-clip-text`, thick side-tab `border-l-4`/`border-l-6`/`border-s-4`/`border-l-[6px]` outside `<blockquote>`, active `aria-current`, or `ui-guard: accent-reviewed`, glow shadows, non-skeleton/non-status `animate-pulse`/`animate-ping`, generic AI icons, and decorative emojis such as `✨`/`🚀`/`💡` pasted into visible UI text or label attributes)
 - `QS-INTERACTION-001` flags a destructive or irreversible action whose control carries only an icon. The accessible name is not enough: a sighted reader has to recognise the glyph before they know what it destroys, and a trash can in a list of rooms says nothing about which room. Keep the icon and add the action and its object (“删除房间”).
@@ -72,7 +73,6 @@ Severity is registered per rule in `scripts/ui-guard-review.mjs` and mirrors thi
 | `QS-COPY-005` | P1 |
 | `QS-COPY-006` | P1 |
 | `QS-COPY-007` | P1 |
-| `QS-HIERARCHY-001` | P1 |
 | `QS-MOTION-001` | P1 |
 | `QS-VISUAL-001` | P1 |
 | `QS-VISUAL-002` | P1 |
@@ -83,6 +83,8 @@ Severity is registered per rule in `scripts/ui-guard-review.mjs` and mirrors thi
 | `QS-COPY-011` | P2 |
 | `QS-COPY-012` | P1 |
 | `QS-COPY-013` | P1 |
+| `QS-COPY-014` | P2 |
+| `QS-HIERARCHY-001` | P2 |
 | `QS-ICON-001` | P2 |
 | `QS-ICON-002` | P2 |
 | `QS-MOTION-002` | P2 |

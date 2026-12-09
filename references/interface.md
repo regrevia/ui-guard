@@ -50,7 +50,7 @@ Flag any pattern below when it substitutes for missing content, repeats mechanic
 - Generic AI motifs (robot heads, random sparkles/stars, hexagons, neural lines) or decorative emojis (`✨`, `🚀`, `💡`) used as UI icons or heading prefixes
 - Decorative pulsing/pinging dots (`animate-pulse`, `animate-ping`) faking "live/AI" status outside skeletons or `role="status"`
 - Unverified vanity metrics/social proof, em-dash slogan stitches, forced three-adjective triads, or subtitles restating the UI
-- Status shown only by color/glow, components differing only by color, or vague/defensive generated copy
+- Status shown only by color/glow, components differing only by color, or vague/defensive generated copy. When a decorative dot repeats readable state, keep “Ready / Not installed” text and remove or `aria-hidden` the dot; do not delete the only non-color signal. Before publishing spec-shaped copy into a picker, compare it with the options: release notes, “officially supported” lists, and “Primary / Secondary” planning priority usually belong in requirements, not beside a self-labelled radio. Keep actual scope, persistence or recovery semantics.
 
 For each finding: delete, merge, defer to detail, replace with a concrete metaphor, or bind to a real behavior contract. Never add explanatory text to rescue weak hierarchy before simplifying the layout.
 

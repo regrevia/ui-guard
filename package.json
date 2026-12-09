@@ -1,13 +1,16 @@
 {
   "name": "@regrevia/ui-guard",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "A frontend design skill for clear hierarchy, concise UI copy and real-data prototype review.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/regrevia/ui-guard.git"
   },
   "files": [
+    "README.md",
     "SKILL.md",
+    "SECURITY.md",
+    "docs/",
     "review-template.md",
     "reviewer-contract.md",
     ".quiet-systems.json",

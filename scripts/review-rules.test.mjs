@@ -46,6 +46,7 @@ const fixtures = {
   'QS-COPY-011': { file: 'EmDash.tsx', code: '<p>极速同步——让协作更进一步</p>\n' },
   'QS-COPY-012': { file: 'Vanity.tsx', code: '<p>已被 50,000+ 团队信赖，效率提升 300%</p>\n' },
   'QS-COPY-013': { file: 'LazyError.tsx', code: '<p>出了点问题，请稍后再试</p>\n' },
+  'QS-COPY-014': { file: 'SpecEcho.tsx', code: '<p className="modal-desc">首版官方支持简体中文（默认）与 English。</p>\n' },
   'QS-COMPOSITION-001': { file: 'TwoHeadings.tsx', code: '<h1>收藏</h1>\n<h2>最近</h2>\n' },
   'QS-HIERARCHY-001': { file: 'Caption.tsx', code: '<small>说明</small>\n' },
   'QS-ICON-001': { file: 'Icon.tsx', code: '<svg icon width="24" height="24"></svg>\n' },

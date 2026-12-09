@@ -492,11 +492,11 @@ assert.equal(apRun.status, 1)
 const apReport = JSON.parse(apRun.stdout)
 const byFileRule = (name, rule) => apReport.findings.filter((item) => item.file.endsWith(name) && item.rule === rule)
 assert.deepEqual(byFileRule('VisibleCopy.tsx', 'QS-SLOP-003').map(item => item.line), [7])
-assert.deepEqual(byFileRule('VisibleCopy.tsx', 'QS-COPY-004').map(item => item.line), [8, 9, 10])
-assert.deepEqual(byFileRule('VisibleCopy.tsx', 'QS-HIERARCHY-001'), [])
+assert.deepEqual(byFileRule('VisibleCopy.tsx', 'QS-COPY-004').map(item => item.line), [8])
+assert.deepEqual(byFileRule('VisibleCopy.tsx', 'QS-HIERARCHY-001').map(item => item.line), [9, 10])
 assert.deepEqual(byFileRule('Service.html', 'QS-COPY-012').map(item => item.line), [1, 2])
-const pairedCopy = byFileRule('Service.html', 'QS-COPY-004')
-assert.deepEqual(pairedCopy.map(item => item.line).sort((a, b) => a - b), [6, 12, 13])
+const pairedCopy = byFileRule('Service.html', 'QS-HIERARCHY-001')
+assert.deepEqual(pairedCopy.map(item => item.line).sort((a, b) => a - b), [6])
 assert.match(pairedCopy.find(item => item.line === 6).evidence, /直接与开发者沟通.*没有销售环节/)
 assert.equal(byFileRule('AntiCopy.tsx', 'QS-COPY-004').length, 3)
 assert.equal(byFileRule('AntiCopy.tsx', 'QS-COPY-009').length, 2)
@@ -557,5 +557,97 @@ assert.deepEqual(r3ByRule('QS-COPY-004').map((item) => item.line), [13])
 assert(!r3Report.findings.some((item) => item.file.endsWith('Round3.tsx') && item.line >= 14))
 fs.rmSync(round3Dir, { recursive: true, force: true })
 fs.rmSync(antiPatternsDir, { recursive: true, force: true })
+
+// A subtitle, choice label or visual status must be reviewed in its own context.
+// The detections below are P2 candidates, never permission to remove useful
+// restrictions, accessible state text or a genuine persisted-default label.
+const microCopyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ui-guard-microcopy-'))
+fs.mkdirSync(path.join(microCopyDir, 'src'), { recursive: true })
+fs.writeFileSync(path.join(microCopyDir, 'src', 'MicroCopy.tsx'), [
+  '<h2>选择语言</h2>',
+  '<p className="modal-desc">首版官方支持简体中文（默认）与 English。</p>',
+  '<label><input type="radio" checked />简体中文<span>默认</span></label>',
+  '<button><label><input type="radio" checked />简体中文<span>默认</span></label></button>',
+  '<li role="option">English<span>Secondary</span></li>',
+  '<li role="option" aria-selected={true}>English<span>次要</span></li>',
+  '<li className="status-row"><span className="status-dot" /><span>Claude Code</span><span>就绪</span></li>',
+  '<section className="status-item">● Codex <span>未安装</span></section>',
+  '<ul><li className="status-row"><span className="status-dot" /><span>Claude Code</span><span>就绪</span></li><li className="status-row">○ Codex <span>未安装</span></li></ul>',
+  '<h4>账单</h4>',
+  '<p>官方仅限产品合同明示的地区。</p>',
+  '<p>这是一种可以随时在代码中切换的内部实现方式</p>',
+  '{/* <p>首版官方支持这三种语言。</p> */}'
+].join('\n'))
+fs.writeFileSync(path.join(microCopyDir, 'src', 'UsefulCopy.tsx'), [
+  '<h2>选择与恢复</h2>',
+  '<p>现在就看看这段说明是否能提供信息</p>',
+  '<h4>最近账单</h4>',
+  '<small>文件不超过 10 MB</small>',
+  '<p className="description">Uploads do not change sharing permissions.</p>',
+  '<button aria-selected={true}>打开最近账单</button>',
+  '<button aria-selected={true}><span>Recommended</span></button>',
+  '<label><input type="radio" data-ui-guard-adapted />简体中文<span>默认</span></label>',
+  '<option value="secondary">Secondary DNS</option>',
+  '<option value="recommended">Recommended theme</option>',
+  '<div><input type="checkbox" checked data-ui-guard-adapted aria-label="启用通知" /><label>启用通知</label></div>',
+  '<div selected={active}><span>Secondary</span></div>',
+  '<div className="status-row" data-state={isReady ? "Ready" : "Offline"}>{statusLabel}</div>',
+  '<span role="status">保存完成</span>',
+  '<p>保存失败，请重试</p>',
+  '<li><span>Secondary</span></li>'
+].join('\n'))
+const microCopyRun = spawnSync(process.execPath, [script, '--json', microCopyDir], { encoding: 'utf8' })
+assert.equal(microCopyRun.status, 1, microCopyRun.stdout + microCopyRun.stderr)
+const microCopyReport = JSON.parse(microCopyRun.stdout)
+const promptFindings = microCopyReport.findings.filter((finding) => finding.file.endsWith('/src/MicroCopy.tsx') && finding.rule === 'QS-COPY-014')
+assert.deepEqual(promptFindings.map((finding) => finding.line), [2, 3, 4, 5, 6, 7, 8, 9, 9], JSON.stringify(promptFindings, null, 2))
+assert.equal(promptFindings.filter((finding) => finding.evidence.includes('<button><label>')).length, 0, 'nested button/label produces only its innermost option')
+assert.deepEqual(promptFindings.filter((finding) => finding.line === 9).map((finding) => finding.evidence.includes('未安装')), [false, true], 'sibling status rows stay distinct on one source line')
+assert(promptFindings.every((finding) => finding.severity === 'P2'))
+assert(promptFindings.filter((finding) => finding.line >= 7 && finding.line <= 9).every((finding) => /状态以可见文字为主/.test(finding.remediation) && /保留可读文字/.test(finding.message)))
+// A useful permission description remains a P2 review candidate; it is not
+// another spec leak. Existing, unrelated component/composition rules stay separate.
+assert(!microCopyReport.findings.some((finding) => finding.file.endsWith('/src/UsefulCopy.tsx') && finding.rule === 'QS-COPY-014'))
+const usefulPermission = microCopyReport.findings.find((finding) => finding.file.endsWith('/src/UsefulCopy.tsx') && finding.rule === 'QS-HIERARCHY-001')
+assert.equal(usefulPermission.severity, 'P2')
+assert.match(usefulPermission.remediation, /保留必要说明/)
+fs.writeFileSync(path.join(microCopyDir, 'src', 'NestedChoices.tsx'), [
+  '<section aria-selected={true}><div role="option">Alpha<span>Secondary</span></div><li role="option">Beta<span>Secondary</span></li></section>',
+  '<li role="option"><span>Secondary</span></li>',
+  '<button><label><input type="radio" checked />简体中文<span>默认</span></label></button>'
+].join('\n'))
+const nestedRun = spawnSync(process.execPath, [script, '--json', microCopyDir], { encoding: 'utf8' })
+const nestedFindings = JSON.parse(nestedRun.stdout).findings.filter((finding) => finding.file.endsWith('/src/NestedChoices.tsx') && finding.rule === 'QS-COPY-014')
+assert.equal(nestedFindings.filter((finding) => finding.message.includes('次要')).length, 3, 'explicit option roles survive nested spans and identical sibling labels')
+assert.equal(nestedFindings.filter((finding) => finding.evidence.includes('<section')).length, 0, 'a wrapper never inherits option semantics from descendants')
+assert.deepEqual(nestedFindings.filter((finding) => finding.line === 3).map((finding) => finding.evidence), ['<label><input type="radio" checked />简体中文<span>默认</span></label>'], 'nested button/label emits one finding on the inner row')
+fs.writeFileSync(path.join(microCopyDir, 'src', 'SelectedRows.tsx'), [
+  '<li aria-selected={true}>English<span>Secondary</span></li>',
+  '<li aria-selected="true">简体中文<span>默认</span></li>',
+  '<li><span>Secondary</span></li>'
+].join('\n'))
+const selectedRowsRun = spawnSync(process.execPath, [script, '--json', microCopyDir], { encoding: 'utf8' })
+const selectedRows = JSON.parse(selectedRowsRun.stdout).findings.filter((finding) => finding.file.endsWith('/src/SelectedRows.tsx'))
+assert.deepEqual(selectedRows.map((finding) => [finding.line, finding.rule]), [[1, 'QS-COPY-014'], [2, 'QS-COPY-014']], 'aria-selected qualifies without role; a bare <li> never inherits it')
+fs.writeFileSync(path.join(microCopyDir, 'src', 'LanguagePicker.swift'), [
+  'Text("首版官方支持简体中文（默认）与 English。")',
+  'Text("Secondary").tag(.english)',
+  'Text("Secondary")',
+  'if selected == .en {',
+  '  Text("次要")',
+  '}',
+  'Text("默认").tag(0)',
+  'Text("默认").tag(0)',
+  'Text("默认选项")',
+  'Picker("其他", selection: $other) { Text("默认标签") }',
+  'Text("仅支持 CSV 文件")',
+  '// Text("首版官方支持一百种语言。")'
+].join('\n'))
+const swiftRun = spawnSync(process.execPath, [script, '--json', microCopyDir], { encoding: 'utf8' })
+assert(swiftRun.stdout.includes('LanguagePicker.swift'))
+const swiftReport = JSON.parse(swiftRun.stdout)
+const swiftFindings = swiftReport.findings.filter((finding) => finding.file.endsWith('LanguagePicker.swift'))
+assert.deepEqual(swiftFindings.map((finding) => [finding.line, finding.rule]), [[1, 'QS-COPY-014'], [2, 'QS-COPY-014'], [4, 'QS-COPY-014'], [7, 'QS-COPY-014'], [8, 'QS-COPY-014']])
+fs.rmSync(microCopyDir, { recursive: true, force: true })
 
 process.stdout.write('quiet-systems-review self-test passed\n')

@@ -2,7 +2,15 @@
 
 面向前端与原型的设计流程 Skill：先定任务、对象和数据状态，再定视觉。参考 Apple/macOS 与 Linear 的层级、任务流和状态原则，帮 Web、桌面端和 App 删掉多余文字、装饰和 AI Slop。
 
-改一句话就能看出差别：
+## 先选任务，不用先填表
+
+- **审一下 / 改一处**：安装 skill 后直接说“用 ui-guard 看 `src/LanguagePicker.tsx`，重点查多余文案”。不需要先写设计 brief；结果先给文件、行号、影响和修复候选。
+- **新界面 / 重设计**：先确定任务、内容和视觉方向。已有产品的规范和组件本身就是方向证据，不必为了流程再做几张换色样板。
+- **交付 / `handoff-ready`**：再补交互、真实数据、实际入口和目标平台的运行证据。命令行静态扫描不能替代这一步。
+
+日常实现从短版 [SKILL.md](SKILL.md) 的分层入口开始；只在需要设计或交付材料时创建对应 JSON。静态扫描支持 Web、字面 SwiftUI `Text` 文案和可选 i18n 词典，但 `0` 只表示实际读到的源码范围没有候选，**不是原生界面、渲染对比度或交互已经通过**。SwiftUI 的层级选择等关系要结合真实窗口人工核对。
+
+## 它可以改掉什么
 
 ```diff
 - <p>全新体验：无缝协作，为你打造</p>
@@ -20,7 +28,7 @@
 | --- | --- |
 | ![局部恢复窄屏实拍](examples/comparison/recovery-quiet.png) | ![排练室预约窄屏实拍](examples/comparison/booking-reviewed.png) |
 
-最快一条命令（Node.js ≥ 24，无依赖）：
+最快一条命令（Node.js ≥ 24，无依赖）。只审当前任务相关的文件或目录，先处理 P0/P1，再按上下文决定 P2 候选；目标是解决用户看到的问题，不是盲目录零：
 
 ```bash
 node scripts/ui-guard-review.mjs path/to/ui
@@ -36,7 +44,7 @@ npx -p @regrevia/ui-guard ui-guard-review path/to/ui
 examples/bad-sample/RoomPicker.tsx:9 P1 QS-INTERACTION-001 破坏性或不可逆动作只有图标，没有可见文字标签。…
   <button aria-label="删除房间"><TrashIcon /></button>
 QS-INTERACTION-001 → 补上可见的动作名与作用对象；图标可以保留，但不能是唯一的识别方式。
-ui-guard review: 34 finding(s) (1 P0, 22 P1, 11 P2) in 4 file(s)
+ui-guard review: 34 finding(s) (1 P0, 21 P1, 12 P2) in 4 file(s)
 ```
 
 干净时末行是 `ui-guard review: no static findings (N file(s) reviewed)`，N 是这棵树上真正读了多少个文件。文件数不是装饰：根路径写错、扩展名清单不匹配、整棵树被忽略时，扫描读到 0 个文件，再加一行 `reviewed no files` 说明这三个原因——否则「没发现问题」和「没看任何文件」是同一句话。
@@ -65,7 +73,7 @@ git clone https://github.com/regrevia/ui-guard.git ~/.codex/skills/ui-guard
 git clone https://github.com/regrevia/ui-guard.git ~/.claude/skills/ui-guard
 ```
 
-安装后，在设计、重构、评审 Web 或 App 页面时使用 `ui-guard`。从产品仓库运行已安装的检查器，例如：
+然后只读**任务相关文件和本次需要的规则**，不要为了“用上 skill”加载整套资料。直接说“审一下”就走轻量路径；说“新做 / 重设计”才准备 brief；说“交付”再收集运行证据。每日任务从已经分流的入口 [SKILL.md](SKILL.md) 进入。从产品仓库运行已安装的检查器，例如：
 
 ```bash
 SKILL_HOME="$HOME/.codex/skills/ui-guard"
@@ -103,7 +111,7 @@ Claude Code 安装使用 `$HOME/.claude/skills/ui-guard`。脚本本身不读环
 - 从线框到 Token、组件和验收的设计顺序
 - 需求不明确时的多方向样板、参考素材和原型收敛流程
 - 真实数据、状态、权限和前后端接入的一致性闸门
-- 静态 UI 审阅脚本：31 条规则分十一族——`QS-A11Y` 3、`QS-COMPONENT` 1、`QS-COMPOSITION` 1、`QS-COPY` 13、`QS-HIERARCHY` 1、`QS-ICON` 2、`QS-INTERACTION` 2、`QS-MOTION` 2、`QS-PROTOTYPE` 1、`QS-SLOP` 3、`QS-VISUAL` 2。覆盖装饰性分隔符、绕过 Token 的原生控件、写死图标尺寸、缺失 reduced-motion、装饰性 AI Slop（含 Tailwind 渐变文字、粗左边框、无语义脉冲动画与装饰 Emoji 图标）、泛化营销文案与压缩能力词、防御性/报幕/讨好/免责声明文案、敷衍报错与拟人化加载废话、破折号拼接与机械三连修饰词、无来源社会证明与夸大指标、图片替代文本、图标控件可访问名称、隐藏交互元素、原型数据与硬编码占位文案进生产源
+- 静态 UI 审阅脚本：32 条规则分十一族——`QS-A11Y` 3、`QS-COMPONENT` 1、`QS-COMPOSITION` 1、`QS-COPY` 14、`QS-HIERARCHY` 1、`QS-ICON` 2、`QS-INTERACTION` 2、`QS-MOTION` 2、`QS-PROTOTYPE` 1、`QS-SLOP` 3、`QS-VISUAL` 2。覆盖装饰性分隔符、绕过 Token 的原生控件、写死图标尺寸、缺失 reduced-motion、装饰性 AI Slop（含 Tailwind 渐变文字、粗左边框、无语义脉冲动画与装饰 Emoji 图标）、泛化营销文案与压缩能力词、防御性/报幕/讨好/免责声明文案、需求复述与无效优先级标签、敷衍报错与拟人化加载废话、破折号拼接与机械三连修饰词、无来源社会证明与夸大指标、图片替代文本、图标控件可访问名称、隐藏交互元素、原型数据与硬编码占位文案进生产源
 - 方向样板说明、production-shaped fixture、UI 审阅报告模板、外部审阅器只读输出契约、CI 与配置模板
 
 ## 设计立场：先减法去噪，再靠秩序与比例立住美感

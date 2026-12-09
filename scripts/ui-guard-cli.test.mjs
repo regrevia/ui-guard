@@ -380,7 +380,7 @@ assert.equal(sarifRun.status, 1, sarifRun.stdout + sarifRun.stderr)
 const sarif = JSON.parse(sarifRun.stdout)
 assert.equal(sarif.version, '2.1.0')
 assert.equal(sarif.runs[0].tool.driver.name, 'ui-guard')
-assert.equal(sarif.runs[0].tool.driver.rules.length, 31)
+assert.equal(sarif.runs[0].tool.driver.rules.length, 32)
 assert.equal(sarif.runs[0].results.length, 2)
 assert.equal(sarif.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, 'src/Alert.tsx')
 assert.equal(sarif.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uriBaseId, '%SRCROOT%')
@@ -411,7 +411,8 @@ write3(i18nRoot, 'locales/zh-CN.json', JSON.stringify({
   errors: { generic: '出了点问题，请稍后再试' },
   cta: { hero: '🚀 一键洞察，智能治理全链路' },
   form: { emailPlaceholder: 'example@example.com' },
-  greeting: '欢迎 {USER_ID}，共 {{count}} 条记录'
+  greeting: '欢迎 {USER_ID}，共 {{count}} 条记录',
+  picker: { specLeak: '首版官方支持简体中文（默认）与 English。', usefulLimit: '仅支持 CSV 文件', currentState: '就绪' }
 }, null, 2))
 write3(i18nRoot, 'package.json', JSON.stringify({ name: 'app', version: '1.0.0', description: '出了点问题' }, null, 2))
 const i18nOff = spawnSync(process.execPath, [script, '--json', i18nRoot], { encoding: 'utf8', cwd: i18nRoot })
@@ -423,6 +424,9 @@ const i18nRules = new Set(i18nReport.findings.map((item) => item.rule))
 assert(i18nRules.has('QS-COPY-013'))
 assert(i18nRules.has('QS-COPY-010'))
 assert(i18nRules.has('QS-SLOP-002'))
+assert(i18nRules.has('QS-COPY-014'))
+assert.equal(i18nReport.findings.filter((item) => item.rule === 'QS-COPY-014').length, 1)
+assert(!i18nReport.findings.some((item) => item.evidence.includes('仅支持 CSV') || item.evidence.includes('"就绪"')))
 assert(!i18nReport.findings.some((item) => item.file.endsWith('package.json')))
 assert(!i18nReport.findings.some((item) => item.evidence.includes('emailPlaceholder')))
 assert(!i18nReport.findings.some((item) => item.rule === 'QS-COPY-008'))

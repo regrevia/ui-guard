@@ -87,8 +87,14 @@ if (requiredNames.includes('screenshotViewports') && (!manifest.screenshotViewpo
 if (requiredNames.includes('runtimeMetrics')) {
   try {
     const metrics = JSON.parse(fs.readFileSync(path.resolve(root, manifest.runtimeMetrics), 'utf8'))
-    const widths = new Set((metrics.metrics ?? []).map((metric) => metric.width))
-    if (!widths.has(390) || !widths.has(1440)) missing.push('runtimeMetrics:390-and-1440')
+    const widthsByRoute = new Map()
+    for (const { route, width } of metrics.metrics ?? []) {
+      if (!widthsByRoute.has(route)) widthsByRoute.set(route, new Set())
+      widthsByRoute.get(route).add(width)
+    }
+    if (!widthsByRoute.size || [...widthsByRoute.values()].some(widths => !widths.has(390) || !widths.has(1440))) {
+      missing.push('runtimeMetrics:390-and-1440')
+    }
     const compositionKeys = ['titleCount', 'secondaryCopyCount', 'textActionCount', 'iconOnlyActionCount', 'surfaceCount', 'pillCount', 'dividerCount']
     if (metrics.advisory !== true || (metrics.metrics ?? []).some((metric) => typeof metric.route !== 'string' || !metric.route || compositionKeys.some((key) => !Number.isFinite(metric[key]) || metric[key] < 0))) missing.push('runtimeMetrics:route-and-composition')
   } catch {

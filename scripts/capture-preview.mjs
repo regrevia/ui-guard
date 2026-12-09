@@ -16,7 +16,6 @@ const loaders = [() => require('playwright-core')]
 if (process.env.UI_GUARD_PLAYWRIGHT_ROOT) {
   loaders.push(() => createRequire(path.resolve(process.env.UI_GUARD_PLAYWRIGHT_ROOT, 'package.json'))('playwright-core'))
 }
-loaders.push(() => createRequire('/Users/apple/.codex/skills/huashu-design/package.json')('playwright-core'))
 for (const load of loaders) {
   try { playwright = load(); break } catch {}
 }

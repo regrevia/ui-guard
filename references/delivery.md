@@ -1,5 +1,7 @@
 ## Workflow
 
+Start with the task depth: an existing-component review or focused repair can use its source, tests and visual language as the contract; it does not need synthetic brief or direction samples. Resolve uncertainty below when it would change the requested result, when designing a new screen or high-fidelity flow, or when preparing a `handoff-ready` artifact.
+
 ### 1. Resolve uncertainty before styling
 
 Write a short design brief with the user, primary role, main task, object being acted on, platform, data source, permissions, success signal, and constraints. If these are materially unclear, do not guess a single finished direction.

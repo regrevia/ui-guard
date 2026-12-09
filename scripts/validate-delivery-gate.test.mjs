@@ -67,7 +67,7 @@ assert.match(invalid.stderr, /directionSamples|interactionInventory|stateMatrix/
 const goodMetrics = JSON.parse(fs.readFileSync(path.join(root, 'metrics.json'), 'utf8'))
 function handoffWith(name, mutate) {
   const metrics = JSON.parse(JSON.stringify(goodMetrics))
-  mutate(metrics.metrics[0])
+  mutate(metrics.metrics[0], metrics.metrics)
   fs.writeFileSync(path.join(root, `${name}-metrics.json`), JSON.stringify(metrics))
   const file = path.join(root, `${name}.json`)
   const body = JSON.parse(fs.readFileSync(manifest, 'utf8'))
@@ -75,6 +75,16 @@ function handoffWith(name, mutate) {
   fs.writeFileSync(file, JSON.stringify(body))
   return spawnSync(process.execPath, [script, file], { encoding: 'utf8' })
 }
+
+const mixedRoutes = handoffWith('mixed-routes', (row) => { row.route = '/other' })
+assert.equal(mixedRoutes.status, 1)
+assert.match(mixedRoutes.stderr, /runtimeMetrics:390-and-1440/)
+
+const incompleteRoute = handoffWith('one-incomplete-route', (row, rows) => {
+  rows.push({ ...row, route: '/other' })
+})
+assert.equal(incompleteRoute.status, 1)
+assert.match(incompleteRoute.stderr, /runtimeMetrics:390-and-1440/)
 
 const missingCounter = handoffWith('missing-counter', (row) => { delete row.dividerCount })
 assert.equal(missingCounter.status, 1)

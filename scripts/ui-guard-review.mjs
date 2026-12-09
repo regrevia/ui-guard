@@ -83,7 +83,7 @@ if (roots.length === 0) roots.push('.')
 // Walking is synchronous. Each requested root owns its configuration and ignore base.
 let config
 let scanRoot
-const extensions = new Set(['.css', '.html', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.vue', '.svelte', '.astro', '.json'])
+const extensions = new Set(['.css', '.html', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.vue', '.svelte', '.astro', '.json', '.swift'])
 if (includeMarkdown) extensions.add('.md')
 const ignored = new Set(['node_modules', '.git', 'dist', 'build', 'coverage'])
 const findings = []
@@ -109,7 +109,7 @@ const severityByRule = {
   'QS-VISUAL-002': 'P1',
   'QS-ICON-001': 'P2',
   'QS-ICON-002': 'P2',
-  'QS-HIERARCHY-001': 'P1',
+  'QS-HIERARCHY-001': 'P2',
   'QS-COPY-004': 'P1',
   'QS-COPY-005': 'P1',
   'QS-COPY-006': 'P1',
@@ -124,6 +124,7 @@ const severityByRule = {
   'QS-COPY-011': 'P2',
   'QS-COPY-012': 'P1',
   'QS-COPY-013': 'P1',
+  'QS-COPY-014': 'P2',
   'QS-INTERACTION-001': 'P1',
   'QS-INTERACTION-002': 'P2'
 }
@@ -150,6 +151,7 @@ const remediationByRule = {
   'QS-COPY-011': '拆成独立短句或只保留具体事实，删掉破折号拼接的卖点从句与机械三连修饰词。',
   'QS-COPY-012': '在评审记录注明统计来源、口径与时间，交付承诺的权利范围与条款，或身份背书的可核对标准。缺少依据时删除自评或列出具体交付物。',
   'QS-COPY-013': '报错请写明具体失败的对象、原因与恢复动作；加载态请写明当前系统阶段，删掉敷衍或拟人化废话。',
+  'QS-COPY-014': '需求或优先级已进入界面时，只删重复复述，保留新增范围、后果和恢复信息。选中标记与默认值需确认同义后再简化。状态以可见文字为主，装饰圆点移除或标记 aria-hidden。',
   'QS-COMPOSITION-001': '减少同屏标题、卡片、胶囊与分隔线，用布局建立层级。',
   'QS-MOTION-001': '提供 prefers-reduced-motion: reduce 降级，或加 ui-guard: motion-adapted。',
   'QS-MOTION-002': '把时长压到 400ms 以内，或加 ui-guard: motion-duration-reviewed 说明理由。',
@@ -157,7 +159,7 @@ const remediationByRule = {
   'QS-VISUAL-002': '改用 token 变量，颜色值只出现在 tokens、theme 或 design 文件。',
   'QS-ICON-001': '改用统一图标尺寸档位（如 16/20/24），不要落在非档位值上。',
   'QS-ICON-002': '评估改为无边界图标控件，并保留可访问名称、焦点态与命中区。',
-  'QS-HIERARCHY-001': '核对副句增加的对象、条件或后果。保留必要说明，只删除与标题重复的文字。',
+  'QS-HIERARCHY-001': 'P2 候选：核对副句是否增加对象、条件、后果或恢复动作。保留必要说明，只删除与标题或选项重复的文字。',
   'QS-SLOP-001': '去掉装饰性玻璃、渐变、渐变文字、粗左边框、模糊、发光或无语义脉冲动画，或在评审里证明它服务于层级。',
   'QS-SLOP-002': '替换为实际对象或动作语义的统一图标或纯文字，避免用装饰 Emoji 充当 UI 图标或标题前缀。',
   'QS-SLOP-003': '改成具体对象、结果或下一步动作。',
@@ -364,15 +366,40 @@ function isSuppressed(line, rule) {
   return false
 }
 
-function add(file, line, rule, message, evidence) {
-  if (isIgnored(file, rule)) return
-  if (isSuppressed(line, rule)) return
-  const existing = findings.find((finding) => finding.file === file && finding.line === line && finding.rule === rule)
-  if (existing) return
-  const severity = severityByRule[rule] ?? 'P2'
+const copyOccurrences = new Map()
+
+function findingCandidate(file, line, rule, message, evidence) {
+  if (isIgnored(file, rule) || isSuppressed(line, rule)) return null
   const remediation = remediationByRule[rule] ?? ''
   if (!remediation) process.stderr.write(`ui-guard review: warning: no remediation registered for ${rule}\n`)
-  findings.push({ file, line, rule, severity, message, remediation, evidence: evidence.trim() })
+  return { file, line, rule, severity: severityByRule[rule] ?? 'P2', message, remediation, evidence: evidence.trim() }
+}
+
+function add(file, line, rule, message, evidence) {
+  const existing = findings.find((finding) => finding.file === file && finding.line === line && finding.rule === rule)
+  if (existing) return
+  const candidate = findingCandidate(file, line, rule, message, evidence)
+  if (candidate) findings.push(candidate)
+}
+
+function addDistinctEvidence(file, line, rule, message, evidence) {
+  const candidate = findingCandidate(file, line, rule, message, evidence)
+  if (!candidate) return
+  // Unlike add(), this variant supports two different elements on one source
+  // line. The rest of the scanner's per-line de-duplication stays unchanged.
+  if (findings.some((finding) => finding.file === file && finding.line === line && finding.rule === rule && finding.evidence === candidate.evidence)) return
+  findings.push(candidate)
+}
+
+function addCopyCandidateOnce(file, line, message, evidence) {
+  // The heading, supporting-element and whole-block detectors can all see the
+  // same sentence. Report it once, without touching unrelated same-line rules.
+  // When later structural evidence distinguishes two elements on that line,
+  // retain their exact diagnostics. add() itself still de-duplicates by line.
+  const immediatelyBefore = copyOccurrences.get(line)
+  if (immediatelyBefore === message) return
+  copyOccurrences.set(line, message)
+  addDistinctEvidence(file, line, 'QS-COPY-014', message, evidence)
 }
 
 function isProductionSource(file) {
@@ -477,6 +504,7 @@ function inspect(file) {
   // inspect() is synchronous and runs one file at a time, so the map is reset per file
   // rather than scoped with try/finally around the whole body.
   activeSuppressions = readSuppressions(lines)
+  copyOccurrences.clear()
   const copyBudget = config.rules?.['QS-COPY-003'] ?? {}
   // A string that fits a 1440px column can still overflow a 390px screen, so the
   // narrow budget is the binding one. maxLength keeps the flat single-number form.
@@ -521,6 +549,9 @@ function inspect(file) {
     lazyStatusDirect.test(value) ||
     (tryAgainLater.test(value) && (/(?:error|wrong|snag)/i.test(value) || !concreteFailureVerb.test(value)))
   const lazyStatusMessage = '发现敷衍报错或拟人化加载废话。报错请写明具体失败的对象、原因与恢复动作；加载态请写明当前系统阶段。'
+  const specLeakMessage = '疑似把需求里的发布范围、可切换说明或选项优先级直接写进了界面。核对选项已经回答了什么，只保留新增的条件或后果。'
+  const specLeak = /(?:首版(?:官方)?(?:仅)?(?:提供|支持)|官方仅(?:提供|支持)(?!限)|可随时在.{1,40}中切换|currently officially (?:supports|offers)|you can (?:always )?switch (?:it |this )?(?:later )?in)/i
+  const secondaryOptionMessage = '选项把“次要”当成用户标签。保留语言、主题或领域对象本身，把优先级留在需求记录。'
   const decorativeEmoji = /[✨🚀💡🔮🤖⚡🔥🎯🎉🪄🧠]/u
   const emojiAttrContext = /\b(?:title|label|aria-label)\s*[:=]\s*["'`][^"'`]*[✨🚀💡🔮🤖⚡🔥🎯🎉🪄🧠]/u
   const developmentNote = /(?:后端|接口)(?:还没|尚未|暂未)(?:有)?(?:接入|对接|接好|接通|接上|接)[，,。\s]*(?:这里|目前|暂时)?(?:先用|暂用|使用)(?:假数据|模拟数据|mock\s*数据)/i
@@ -550,7 +581,7 @@ function inspect(file) {
     ? text.replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}|<!--[\s\S]*?-->/g, comment => comment.replace(/[^\r\n]/g, ' '))
     : text
   const copyLines = copyText.split(/\r?\n/)
-  const inlineText = markup => markup.replace(/<[^>]+>/g, '').trim()
+  const inlineText = markup => markup.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
   if (isProductionSource(file)) {
     // Restrict pairing to literal adjacent siblings so separate cards cannot match.
     const headingAndParagraph = /(<(h[1-6])\b[^>]*>((?:[^<>{}]|<\/?(?:span|strong|em|b|i)\b[^>]*>)+)<\/\2>\s*)<(p|small)\b[^>]*>((?:[^<>{}]|<\/?(?:span|strong|em|b|i)\b[^>]*>)+)<\/\4>/gi
@@ -564,15 +595,21 @@ function inspect(file) {
       const echoesHeading = restated === heading || restated.replace(/^最近的/, '最近') === heading
       const deniesIntermediary = directContact.test(heading) && clauses.length && clauses.every(clause => intermediaryDenial.test(clause))
       if (echoesHeading || deniesIntermediary) {
-        add(file, lineOf(match.index + match[1].length), 'QS-COPY-004', '副句可能重复标题。删掉副句后，读者会少知道哪个对象、渠道、条件、动作或后果？没有新增信息时建议删除。', `${heading} / ${description}`)
+        add(file, lineOf(match.index + match[1].length), 'QS-HIERARCHY-001', '副句可能重复标题。删掉副句后，读者会少知道哪个对象、渠道、条件、动作或后果？没有新增信息时建议删除。', `${heading} / ${description}`)
+      }
+      if (specLeak.test(description)) {
+        addCopyCandidateOnce(file, lineOf(match.index + match[1].length), specLeakMessage, `${heading} / ${description}`)
       }
     }
-    const supportingElement = /<(small|h[4-6]|[a-z][\w-]*(?=\s[^<>]*?\b(?:class|className)\s*=\s*["'][^"']*\b(?:subtitle|sub-title|tagline|eyebrow|helper-text|helperText|caption|description)\b[^"']*["']))\b[^>]*>((?:[^<>{}]|<\/?(?:span|strong|em|b|i)\b[^>]*>)+)<\/\1>/gi
+    const supportingElement = /<(small|[a-z][\w-]*(?=\s[^<>]*?\b(?:class|className)\s*=\s*["'][^"']*\b(?:subtitle|sub-title|tagline|helper-text|helperText|caption|description|modal-desc|modal-description)\b[^"']*["']))\b[^>]*>((?:[^<>{}]|<\/?(?:span|strong|em|b|i)\b[^>]*>)+)<\/\1>/gi
     const decisionDetail = /无法恢复|不可撤销|不能撤销|仅支持|不超过|每次收费|通过.{1,20}(?:提交|联系)|(?:cannot be undone|non-refundable)/i
     for (const match of copyText.matchAll(supportingElement)) {
       const label = inlineText(match[2])
       if (label && !decisionDetail.test(label)) {
-        add(file, lineOf(match.index), 'QS-HIERARCHY-001', '核对这行说明是否增加了对象、条件、后果或下一步。', label)
+        add(file, lineOf(match.index), 'QS-HIERARCHY-001', 'P2 候选：这行说明是否增加了对象、条件、后果或恢复动作？保留有用说明，不要只为了减字而删。', label)
+      }
+      if (specLeak.test(label)) {
+        add(file, lineOf(match.index), 'QS-COPY-014', specLeakMessage, label)
       }
     }
     for (const match of text.matchAll(/<(button|a)\b([^>]*)>([\s\S]*?)<\/\1>/gi)) {
@@ -585,6 +622,10 @@ function inspect(file) {
       if (label && (stateEcho.test(label) || headingTexts.has(label))) {
         add(file, lineOf(match.index), 'QS-INTERACTION-002', '控件的文字只是在重复标题或自身状态。请改成动作名或作用对象；状态用只读文本呈现。', whole)
       }
+      if (label && specLeak.test(label)) {
+        addCopyCandidateOnce(file, lineOf(match.index), specLeakMessage, label)
+      }
+        // Nested selection/badge detection lives in the tag-stack pass below.
     }
   }
   const abbreviationToken = /\b([A-Z]{2,6})\b/g
@@ -605,7 +646,7 @@ function inspect(file) {
   const unverifiedClaimCopy = new RegExp([metricClaim, absoluteDelivery, authorityClaim].map(pattern => pattern.source).join('|'), 'i')
   const metricSourcedMarker = /(?:ui-guard|quiet-systems):\s*metric-sourced/i
   const accentReviewedMarker = /(?:ui-guard|quiet-systems):\s*accent-reviewed/i
-  const knownAbbreviations = new Set(['API', 'URL', 'URI', 'ID', 'UI', 'UX', 'JSON', 'HTML', 'CSS', 'HTTP', 'HTTPS', 'PDF', 'CSV', 'PNG', 'JPEG', 'SVG', 'OK', 'CPU', 'RAM', 'GPU', 'USB', 'OS', 'SQL', 'DNS', 'SDK', 'CLI', 'TLS', 'SSH', 'IP', 'MFA', 'OTP', 'AI', 'ML', 'GPS', 'FAQ', 'UUID', 'RSS', 'IDE', 'REST', 'YAML', 'UTF'])
+  const knownAbbreviations = new Set(['API', 'URL', 'URI', 'ID', 'UI', 'UX', 'JSON', 'HTML', 'CSS', 'HTTP', 'HTTPS', 'PDF', 'CSV', 'PNG', 'JPEG', 'SVG', 'OK', 'CPU', 'RAM', 'GPU', 'USB', 'OS', 'SQL', 'DNS', 'SDK', 'CLI', 'TLS', 'SSH', 'IP', 'MFA', 'OTP', 'AI', 'ML', 'GPS', 'FAQ', 'UUID', 'RSS', 'IDE', 'REST', 'YAML', 'UTF', 'KB', 'MB', 'GB', 'TB'])
   if (isI18nJsonFile(file, text)) {
     const skippedKey = /(?:placeholder|hint|example|comment|schema)$/i
     for (const leaf of extractJsonStringLeaves(text)) {
@@ -654,6 +695,9 @@ function inspect(file) {
       }
       if (isLazyStatusCopy(cleaned)) {
         add(file, leaf.line, 'QS-COPY-013', lazyStatusMessage, evidence)
+      }
+      if (specLeak.test(cleaned)) {
+        add(file, leaf.line, 'QS-COPY-014', specLeakMessage, evidence)
       }
       if (decorativeEmoji.test(cleaned)) {
         add(file, leaf.line, 'QS-SLOP-002', '发现用装饰 Emoji 充当 UI 图标或标题前缀，请替换为统一矢量图标或纯文字。', evidence)
@@ -813,6 +857,62 @@ function inspect(file) {
 
   })
 
+  if (isProductionSource(file) && !/\.swift$/i.test(file)) {
+    const selected = /\baria-(?:checked|selected)\s*=\s*(?:["']true["']|\{\s*true\s*\})|<input\b[^<>]*\b(?:checked|defaultChecked)\b|<\/?(?:Check|Checkmark|CircleCheck)(?:Icon)?\b|[✓✔]/i
+    const optionRole = /\brole\s*=\s*["'](?:option|radio|menuitemradio)["']/i
+    const stack = []
+    for (const token of copyText.matchAll(/<\/?([A-Za-z][\w-]*)\b[^<>]*>/g)) {
+      if (/\/\s*>$/.test(token[0])) continue
+      const tag = token[1].toLowerCase()
+      if (!/^<\//.test(token[0])) {
+        stack.push({ tag, attributes: token[0], start: token.index, consumed: new Set() })
+        continue
+      }
+      const index = stack.findLastIndex((node) => node.tag === tag)
+      if (index < 0) continue
+      const node = stack[index]
+      stack.length = index + 1
+      const source = copyText.slice(node.start, token.index + token[0].length)
+      const hasSelection = selected.test(source)
+      const ownSelection = selected.test(node.attributes)
+      const badge = source.match(/(?:^|>)\s*(默认|Default|Secondary|其次|次要)\s*(?:<|$)/i)
+      const isRow = /^(?:li|label|button|a)$/i.test(tag)
+      const isOption = optionRole.test(node.attributes) || (tag === 'li' && ownSelection) || (tag !== 'li' && isRow && hasSelection)
+      const alreadyConsumed = badge && stack.some((ancestor) => ancestor.consumed.has(node.start + badge.index))
+      if (isOption && badge && (/^(?:Secondary|其次|次要)$/i.test(badge[1]) || hasSelection) && !alreadyConsumed) {
+        const message = /^(?:Secondary|其次|次要)$/i.test(badge[1]) ? secondaryOptionMessage : '选中标记旁的「默认」可能是重复提示。仅当它与实际默认值同义时删除标签，不要删除选中状态或可访问名称。'
+        addDistinctEvidence(file, lineOf(node.start), 'QS-COPY-014', message, source)
+        // Inner option rows own their badge; an enclosing row may not repeat it.
+        for (const ancestor of stack) ancestor.consumed.add(node.start + badge.index)
+      }
+      const stateRow = tag === 'li' || /\b(?:class|className)\s*=\s*["'][^"']*\b(?:row|item|status|option)[\w-]*/i.test(node.attributes)
+      if (stateRow && /就绪|在线|未安装|未连接|离线|\b(?:Ready|Online|Offline|Not installed)\b/i.test(inlineText(source)) && /(?:class|className)\s*=\s*["'][^"']*\b(?:status[-_]?(?:dot|indicator)|statusDot|statusIndicator)\b|[●○]/i.test(source)) {
+        addDistinctEvidence(file, lineOf(node.start), 'QS-COPY-014', '状态文字与圆点同时承担状态提示。保留可读文字，核对圆点是否仅为装饰并标记 aria-hidden；不要只留下颜色圆点。', source)
+      }
+    }
+  }
+  if (isProductionSource(file) && /\.swift$/i.test(file)) {
+    // Swift gets a deliberately small literal-copy scope. Do not pretend that a
+    // source match proves the rendered picker, selection state, or contrast.
+    const visibleSource = text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, comment => comment.replace(/[^\r\n]/g, ' '))
+    const swiftText = /\bText\s*\(\s*"((?:[^"\\]|\\.)*)"/g
+    for (const match of visibleSource.matchAll(swiftText)) {
+      if (specLeak.test(match[1])) add(file, lineOf(match.index), 'QS-COPY-014', specLeakMessage, match[1])
+    }
+    // Only lexical, same-option syntax: never stitch a label together with an
+    // unrelated picker elsewhere in the file. Real SwiftUI state stays unchecked.
+    for (const match of visibleSource.matchAll(/\bif\s+[^\n{]*(?:selection|selected\w*)[^\n{]*\{([^{}]*)\}/g)) {
+      const copy = match[1].match(/\bText\s*\(\s*"(?:Secondary|其次|次要)"/)
+      if (copy) {
+        add(file, lineOf(match.index + match[1].indexOf(copy[0])), 'QS-COPY-014', '选中条件分支使用“次要”规划标签。保留对象名称，把优先级留在产品需求里。', match[0])
+      }
+    }
+    for (const match of visibleSource.matchAll(/\bText\s*\(\s*"(?:默认|Default|Secondary|其次|次要)"\s*\)(?:\s*\r?\n?\s*\.tag\s*\([^\n]{1,120}\))/g)) {
+      const isDefault = /"(?:默认|Default)"\)/.test(match[0])
+      add(file, lineOf(match.index), 'QS-COPY-014', isDefault ? '默认标签与其字面 tag 相邻，可能是需求优先级复述。确认它与真实默认值同义后再删；不要删除 Picker 的状态绑定。' : '选项中出现“次要”规划标签。保留对象名称，把优先级留在产品需求里；不要删除 Picker 的状态绑定。', match[0])
+    }
+  }
+
   for (const match of text.matchAll(/<(p|button|label|h[1-6])\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
     const visibleCopy = match[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
     if (copyWeight(visibleCopy) <= maxCopyLength) continue
@@ -850,7 +950,8 @@ function inspect(file) {
       [metaphorCopy, 'QS-COPY-007', '发现用抽象隐喻或行话代替具体动作。请写成「动词 + 具体对象」，并在评审里给出这句话的可执行含义。'],
       [compressedCopy, 'QS-COPY-010', '发现被压缩成能力名的短语，宾语被省掉了。请写出谁把什么东西变成什么，让读者能指认它对应哪个动作。'],
       [aiRhythmPattern, 'QS-COPY-011', aiRhythmMessage],
-      [unverifiedClaimCopy, 'QS-COPY-012', unverifiedClaimMessage]
+      [unverifiedClaimCopy, 'QS-COPY-012', unverifiedClaimMessage],
+      [specLeak, 'QS-COPY-014', specLeakMessage]
     ]
     const blockEndLine = lineOf(match.index + match[0].length)
     const blockSource = lines.slice(line - 1, blockEndLine).join('\n')
@@ -997,7 +1098,9 @@ const compare = (left, right) =>
   (severityRank[left.severity] ?? 3) - (severityRank[right.severity] ?? 3) ||
   left.file.localeCompare(right.file) ||
   left.line - right.line ||
-  left.rule.localeCompare(right.rule)
+  left.rule.localeCompare(right.rule) ||
+  left.message.localeCompare(right.message) ||
+  left.evidence.localeCompare(right.evidence)
 
 // Findings are ordered by severity, then file, line and rule so two runs over the
 // same tree always print the same report and diffs between runs stay readable.
