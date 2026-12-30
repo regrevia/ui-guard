@@ -166,3 +166,9 @@ node scripts/validate-review-report.mjs --strict path/to/review.md
 - [Apple Human Interface Guidelines: Materials](https://developer.apple.com/design/human-interface-guidelines/materials)
 - [Apple Human Interface Guidelines: Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)
 - [Apple SF Symbols](https://developer.apple.com/sf-symbols/)
+
+### 独立 HTML 交付检查（0.3.4）
+
+在最终页面目录运行 `node scripts/ui-guard-review.mjs --json index.html > review.json`（脚本路径按安装位置调整）。在交付清单中设置 `"realEntryPath": "index.html", "staticReview": "review.json"`。从 visual-verified 阶段起，门禁重新扫描 HTML 并核对 SHA-256、文件数量和 P0/P1。页面修改后需重新生成报告。标题下重复列出全部条目总数会提示 P2。
+
+可选配置 `"actionRoutes": {"English": ["/login", "/settings/language"]}` 按可见操作名限制入口。用 measure-composition.mjs 重新生成带 actionLabels 的运行指标，覆盖需要核对的页面和弹窗状态。

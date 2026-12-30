@@ -32,7 +32,7 @@ function producedCounters() {
   return measure.slice(start, end)
     .match(/^\s{8}([A-Za-z]+):/gm)
     .map((line) => line.trim().replace(':', ''))
-    .filter((key) => key !== 'bodyText' && key !== 'route')
+    .filter((key) => key !== 'bodyText' && key !== 'route' && key !== 'actionLabels')
     .sort()
 }
 

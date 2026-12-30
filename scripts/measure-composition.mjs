@@ -142,6 +142,8 @@ try {
       }
       return {
         route: location.pathname,
+        actionLabels: [...document.querySelectorAll('button, a[href], [role="button"], [role="menuitem"], input[type="submit"]')]
+          .filter(visible).map(el => (el.getAttribute('aria-label') || textOf(el) || el.value || el.title || '').trim()),
         titleCount: [...document.querySelectorAll('h1')].filter(visible).length,
         secondaryCopyCount: [...document.querySelectorAll('small, [class*="subtitle"], [class*="helper"], [data-secondary-copy]')].filter(visible).length,
         textActionCount: actions.filter((element) => textOf(element) && !element.querySelector('svg, img, [data-icon], [class*="icon"]')).length,

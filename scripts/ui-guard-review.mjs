@@ -9,6 +9,7 @@
  */
 
 import fs from 'node:fs'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -491,6 +492,7 @@ function extractJsonStringLeaves(text) {
   return leaves
 }
 
+const htmlDigests = []
 function inspect(file) {
   reviewed += 1
   let text
@@ -575,6 +577,7 @@ function inspect(file) {
   )
   const destructiveIntent = /(?:delete|remove|destroy|discard|reset|revoke|deactivate|删除|移除|销毁|清空|重置|注销|解绑|撤销授权)/i
   const stateEcho = /^(?:已|未|正在)?(?:开启|关闭|启用|禁用|加载中|进行中|处理中|就绪|完成|成功|失败|已保存|已同步|已连接|已断开)(?:状态|中)?$/
+  if (/\.html?$/i.test(file)) htmlDigests.push(createHash('sha256').update(text).digest('hex'))
   const lineOf = (index) => text.slice(0, index).split('\n').length
   // Keep source offsets stable for evidence, suppression markers and multiline JSX.
   const copyText = /\.(?:tsx?|jsx?|html?|vue|svelte|astro)$/i.test(file)
@@ -584,6 +587,16 @@ function inspect(file) {
   const inlineText = markup => markup.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
   if (isProductionSource(file)) {
     // Restrict pairing to literal adjacent siblings so separate cards cannot match.
+    const headingTotal = /<h[1-6]\b[^>]*>([^<>]+)<\/h[1-6]>\s*<(span|div|p|small|strong)\b[^>]*>([^<>]+)<\/\2>\s*<(ul|ol)\b([^>]*)>([\s\S]*?)<\/\4>/gi
+    for (const m of copyText.matchAll(headingTotal)) {
+      const title = m[1].trim().toLowerCase()
+      const total = m[3].trim().toLowerCase()
+      const count = /^(?:共|total\s*:?\s*)?\s*(\d+|\{\{?[^{}]+\}\}?)\s*(?:个|条|台|项)?\s*(.+)$/.exec(total)
+      if (!count || count[2].trim() !== title || /未读|剩余|筛选|搜索|配额|unread|remaining|results|quota|paginat|filter/i.test(title + m[5])) continue
+      const items = m[6].match(/<li\b/gi)?.length || 0
+      if (!items || (/^\d+$/.test(count[1]) && Number(count[1]) !== items)) continue
+      add(file, lineOf(m.index), 'QS-HIERARCHY-001', '标题与完整列表之间的总数可能重复，核对是否影响判断。', m[3])
+    }
     const headingAndParagraph = /(<(h[1-6])\b[^>]*>((?:[^<>{}]|<\/?(?:span|strong|em|b|i)\b[^>]*>)+)<\/\2>\s*)<(p|small)\b[^>]*>((?:[^<>{}]|<\/?(?:span|strong|em|b|i)\b[^>]*>)+)<\/\4>/gi
     const directContact = /直接(?:与|跟|联系|对接)(?:开发者|开发人员|维护者)(?:沟通|交流|对接)?/
     const intermediaryDenial = /^(?:没有|无需|无|不经|不经过)(?:销售|中介|中间)(?:环节|转接|转达)?$|^不(?:转述|转达|转交)(?:需求|问题)$/
@@ -1186,6 +1199,7 @@ const byRule = Object.fromEntries([...new Set(findings.map((item) => item.rule))
 
 const output = {
   version: 2,
+  ...(htmlDigests.length ? { htmlDigests } : {}),
   roots,
   reviewed,
   findings: findings.map((item) => ({ ...item, file: displayPath(item.file) })),

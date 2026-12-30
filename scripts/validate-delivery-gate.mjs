@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import fs from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 const manifestPath = process.argv.slice(2).find((argument) => !argument.startsWith('--'))
@@ -84,9 +86,33 @@ else {
   }
 }
 if (requiredNames.includes('screenshotViewports') && (!manifest.screenshotViewports || manifest.screenshotViewports.narrow !== 390 || manifest.screenshotViewports.wide !== 1440)) missing.push('screenshotViewports:390-and-1440')
+if (phaseIndex >= 4 && /\.html?$/i.test(manifest.realEntryPath)) {
+  try {
+    const report = JSON.parse(fs.readFileSync(path.resolve(root, manifest.staticReview), 'utf8'))
+    const script = fileURLToPath(new URL('./ui-guard-review.mjs', import.meta.url))
+    const scan = spawnSync(process.execPath, [script, '--json', path.resolve(root, manifest.realEntryPath)], { encoding: 'utf8' })
+    const current = JSON.parse(scan.stdout)
+    if (![0, 1].includes(scan.status) || current.reviewed !== 1 || report.reviewed !== 1 ||
+        current.htmlDigests?.length !== 1 || report.htmlDigests?.length !== 1 ||
+        report.htmlDigests[0] !== current.htmlDigests[0] ||
+        [report, current].some(r => r.summary.bySeverity.P0 !== 0 || r.summary.bySeverity.P1 !== 0 || r.summary.skipped !== 0)) {
+      missing.push('staticReview:stale-or-blocking')
+    }
+  } catch {
+    missing.push('staticReview:required')
+  }
+}
 if (requiredNames.includes('runtimeMetrics')) {
   try {
     const metrics = JSON.parse(fs.readFileSync(path.resolve(root, manifest.runtimeMetrics), 'utf8'))
+    if (manifest.actionRoutes !== undefined) {
+      for (const { route, actionLabels } of metrics.metrics) {
+        if (!Array.isArray(actionLabels)) missing.push('actionRoutes:missing-actions')
+        else for (const label of actionLabels) {
+          if (Object.hasOwn(manifest.actionRoutes, label) && (!Array.isArray(manifest.actionRoutes[label]) || !manifest.actionRoutes[label].includes(route))) missing.push(`actionRoutes:${route}:${label}`)
+        }
+      }
+    }
     const widthsByRoute = new Map()
     for (const { route, width } of metrics.metrics ?? []) {
       if (!widthsByRoute.has(route)) widthsByRoute.set(route, new Set())

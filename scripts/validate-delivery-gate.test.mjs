@@ -129,3 +129,37 @@ assert.equal(unreadableMetrics.status, 1)
 assert.match(unreadableMetrics.stderr, /runtimeMetrics:json/)
 
 process.stdout.write('validate-delivery-gate self-test passed\n')
+
+const entry = path.join(root, 'index.html')
+const review = fileURLToPath(new URL('./ui-guard-review.mjs', import.meta.url))
+const scan = html => {
+  fs.writeFileSync(entry, html)
+  const evidence = JSON.parse(spawnSync(process.execPath, [review, '--json', entry], { encoding: 'utf8' }).stdout)
+  fs.writeFileSync(path.join(root, 'scan.json'), JSON.stringify(evidence))
+  return evidence
+}
+const gate = extra => {
+  const target = path.join(root, 'html.json')
+  fs.writeFileSync(target, JSON.stringify({ ...JSON.parse(fs.readFileSync(manifest)), realEntryPath: 'index.html', staticReview: 'scan.json', ...extra }))
+  return spawnSync(process.execPath, [script, target]).status
+}
+assert.equal(gate(), 1)
+const list = '<ul><li>A</li><li>B</li></ul>'
+for (const html of ['<h1>引擎</h1><span>共 2 个引擎</span>', '<h1>Engines</h1><div>{count} engines</div>']) {
+  assert.ok(scan(html + list).summary.bySeverity.P2)
+}
+assert.equal(scan('<h1>引擎</h1><span>共 20 个引擎</span>' + list).summary.total, 0)
+assert.equal(gate(), 0)
+fs.appendFileSync(entry, 'changed')
+assert.equal(gate(), 1)
+scan('<small>Device A · Linux</small>')
+assert.equal(gate(), 1)
+const clean = scan('<button>English</button>')
+fs.writeFileSync(path.join(root, 'scan.json'), JSON.stringify({ ...clean, reviewed: 0 }))
+assert.equal(gate(), 1)
+scan('<button>English</button>')
+const measured = JSON.parse(fs.readFileSync(path.join(root, 'metrics.json')))
+for (const metric of measured.metrics) metric.actionLabels = ['English']
+fs.writeFileSync(path.join(root, 'metrics.json'), JSON.stringify(measured))
+assert.equal(gate({ actionRoutes: { English: ['/login'] } }), 1)
+assert.equal(gate({ actionRoutes: { English: ['/editor'] } }), 0)

@@ -27,7 +27,7 @@ function producedKeys() {
   const end = measure.indexOf('metrics.push({ width')
   assert.ok(start > 0 && end > start, 'measure-composition.mjs no longer returns a metrics row')
   return [...measure.slice(start, end).matchAll(/^\s{8}([A-Za-z]+):/gm)].map((match) => match[1])
-    .filter((key) => key !== 'bodyText' && key !== 'route')
+    .filter((key) => key !== 'bodyText' && key !== 'route' && key !== 'actionLabels')
     .sort()
 }
 
